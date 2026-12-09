@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { format } from 'date-fns';
 import { FileText, Plus } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { db, refreshNow } from '../lib/db';
 import { getCurrentUser } from '../lib/auth';
 import toast from 'react-hot-toast';
 
@@ -37,7 +37,7 @@ export function DailyNotes({ patientId, notes, onNoteAdded }: DailyNotesProps) {
         return;
       }
 
-      const { error } = await supabase
+      const { error } = await db
         .from('progress_notes')
         .insert([
           {
@@ -50,6 +50,7 @@ export function DailyNotes({ patientId, notes, onNoteAdded }: DailyNotesProps) {
       if (error) throw error;
 
       setNewNote('');
+      refreshNow();
       onNoteAdded();
       toast.success('Note added successfully');
     } catch (error) {

@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { db } from '../lib/db';
 import { getCurrentUser } from '../lib/auth';
 import toast from 'react-hot-toast';
-import type { Database } from '../types/supabase';
+import type { Database } from '../types/database';
 
 type Procedure = Database['public']['Tables']['procedures']['Row'] & {
   performer: {
@@ -20,7 +20,7 @@ export function useProcedures(patientId: string) {
     async function fetchProcedures() {
       try {
         setLoading(true);
-        const { data, error } = await supabase
+        const { data, error } = await db
           .from('procedures')
           .select(`
             *,
@@ -46,7 +46,7 @@ export function useProcedures(patientId: string) {
     fetchProcedures();
 
     // Subscribe to real-time changes
-    const channel = supabase
+    const channel = db
       .channel(`procedures_${patientId}`)
       .on(
         'postgres_changes',
@@ -61,7 +61,7 @@ export function useProcedures(patientId: string) {
 
           if (payload.eventType === 'INSERT') {
             // Fetch the complete procedure with performer details
-            const { data } = await supabase
+            const { data } = await db
               .from('procedures')
               .select(`
                 *,
@@ -78,7 +78,7 @@ export function useProcedures(patientId: string) {
               if (user) {
                 const newProcedure = payload.new as Procedure;
                 
-                await supabase.from('notifications').insert([
+                await db.from('notifications').insert([
                   {
                     type: 'status',
                     message: `New procedure recorded: ${newProcedure.name}`,
@@ -98,7 +98,7 @@ export function useProcedures(patientId: string) {
 
     return () => {
       mounted = false;
-      supabase.removeChannel(channel);
+      db.removeChannel(channel);
     };
   }, [patientId]);
 

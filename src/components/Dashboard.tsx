@@ -14,7 +14,7 @@ export function Dashboard() {
   const stats = {
     totalPatients: patients.filter(p => p.status !== 'Discharged').length,
     criticalPatients: patients.filter(p => p.status === 'Critical').length,
-    stablePatients: patients.filter(p => p.status === 'Stable').length,
+    stablePatients: patients.filter(p => p.status === 'Active').length,
     newAdmissions: patients.filter(p => {
       const today = new Date();
       const admissionDate = new Date(p.admission_date);

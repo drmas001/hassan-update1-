@@ -8,19 +8,13 @@ const db = new PGlite();
 let pass = 0, fail = 0;
 
 const STUB = `
-create role anon nologin;
+create role anonymous nologin;
 create role authenticated nologin;
-create role service_role nologin bypassrls;
 create schema auth;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-grant usage on schema auth to anon, authenticated, service_role;
-grant usage on schema public to anon, authenticated, service_role;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-create publication supabase_realtime;
+create schema neon_auth;
+create table neon_auth."user" (id uuid primary key default gen_random_uuid(), name text not null default '', email text not null, role text);
 `;
 
 async function as(role, uid, fn) {
@@ -59,24 +53,23 @@ for (const [k, code, name, role, active] of [
   ['nurse', 'N300', 'Nurse One', 'Nurse', true],
   ['inactive', 'X400', 'Former Staff', 'Doctor', false],
 ]) {
-  const { rows } = await q(`insert into auth.users (email) values ($1) returning id`, [code + '@x.local']);
+  const { rows } = await q(`insert into neon_auth."user" (email) values ($1) returning id`, [code + '@x.local']);
   ids[k] = rows[0].id;
   await q(`insert into public.users (id, employee_code, name, role, is_active) values ($1,$2,$3,$4,$5)`,
     [ids[k], code, name, role, active]);
 }
-ids.outsider = (await q(`insert into auth.users (email) values ('o@x.local') returning id`)).rows[0].id;
+ids.outsider = (await q(`insert into neon_auth."user" (email) values ('o@x.local') returning id`)).rows[0].id;
 
 const TABLES = ['users', 'patients', 'admission_episodes', 'vitals', 'medications', 'lab_results',
   'lab_reference_ranges', 'procedures', 'daily_notes', 'progress_notes', 'discharges', 'notifications', 'audit_log'];
 
 // --- anon: nothing ------------------------------------------------------------
 for (const t of TABLES) {
-  await denied(`anon cannot read ${t}`, () => as('anon', null, () => q(`select * from public.${t}`)), /permission denied/);
+  await denied(`anonymous cannot read ${t}`, () => as('anonymous', null, () => q(`select * from public.${t}`)), /permission denied/);
 }
-await denied('anon cannot call admit_patient', () => as('anon', null, () =>
+await denied('anon cannot call admit_patient', () => as('anonymous', null, () =>
   q(`select public.admit_patient('M1','P',30,'Male','dx','B1','h','e')`)), /permission denied/);
-await denied('anon cannot call setup_is_open', () => as('anon', null, () => q(`select public.setup_is_open('x')`)), /permission denied/);
-await ok('anon can ask setup_needed (false: staff exist)', () => as('anon', null, () => q(`select public.setup_needed() v`)), r => r.rows[0].v === false);
+await denied('anonymous cannot call bootstrap_admin', () => as('anonymous', null, () => q(`select public.bootstrap_admin('x','A1','n')`)), /permission denied/);
 
 // --- signed-in but no staff profile: sees nothing, writes nothing -------------
 await ok('outsider sees 0 staff', () => as('authenticated', ids.outsider, () => q(`select * from public.users`)), r => r.rows.length === 0);
@@ -159,8 +152,6 @@ await ok('readmission episode data', () => q(
 // --- staff management -----------------------------------------------------------
 await ok('nurse cannot promote herself (0 rows)', () => as('authenticated', ids.nurse, () =>
   q(`update public.users set role = 'Admin' where id = $1`, [ids.nurse])), r => r.affectedRows === 0);
-await denied('nobody can insert a staff profile from the client', () => as('authenticated', ids.admin, () =>
-  q(`insert into public.users (id, employee_code, name, role) values ($1,'Z999','Z','Admin')`, [ids.outsider])), /permission denied/);
 await denied('admin cannot rewrite employee_code', () => as('authenticated', ids.admin, () =>
   q(`update public.users set employee_code = 'HACK' where id = $1`, [ids.nurse])), /permission denied/);
 await ok('admin deactivates a doctor', () => as('authenticated', ids.admin, () =>
@@ -169,7 +160,7 @@ await ok('deactivated doctor now sees no patients', () => as('authenticated', id
 await ok('inactive staff sees no patients', () => as('authenticated', ids.inactive, () => q(`select * from public.patients`)), r => r.rows.length === 0);
 await ok('inactive staff can still read own profile only', () => as('authenticated', ids.inactive, () => q(`select * from public.users`)), r => r.rows.length === 1 && r.rows[0].is_active === false);
 await ok('duplicate employee code (case-insensitive) is rejected', async () => {
-  try { await q(`insert into public.users (id, employee_code, name, role) values ($1,'a100','Dup','Nurse')`, [ids.outsider]); return false; } catch (e) { return /users_employee_code_key/.test(e.message); }
+  try { const { rows } = await q(`insert into neon_auth."user" (email) values ('dup@x.local') returning id`); await q(`insert into public.users (id, employee_code, name, role) values ($1,'a100','Dup','Nurse')`, [rows[0].id]); return false; } catch (e) { return /users_employee_code_key/.test(e.message); }
 }, r => r === true);
 await q(`update public.users set must_change_password = true where id = $1`, [ids.nurse]);
 await ok('password_changed clears only own flag', async () => {
@@ -185,10 +176,16 @@ await ok('admin reads the audit log with actors', () => as('authenticated', ids.
 await denied('admin cannot tamper with the audit log', () => as('authenticated', ids.admin, () => q(`delete from public.audit_log`)), /permission denied/);
 
 // --- first-run setup --------------------------------------------------------------
-await denied('authenticated cannot call setup_is_open', () => as('authenticated', ids.admin, () => q(`select public.setup_is_open('x')`)), /permission denied/);
-await q(`insert into private.app_setup (setup_code_hash, expires_at) values (encode(sha256(convert_to('right-code','UTF8')),'hex'), now() + interval '1 day')`);
-await ok('setup stays closed while staff exist, even with the right code', () => as('service_role', null, () => q(`select public.setup_is_open('right-code') v`)), r => r.rows[0].v === false);
+await q(`insert into private.app_setup (setup_code_hash, expires_at) values (encode(sha256(convert_to('right-code-right-code','UTF8')),'hex'), now() + interval '1 day')`);
+await denied('bootstrap is refused while staff exist, even with the right code', () => as('authenticated', ids.outsider, () =>
+  q(`select public.bootstrap_admin('right-code-right-code','O500','Outsider')`)), /not valid or setup is already complete/);
 await denied('authenticated cannot read private.app_setup', () => as('authenticated', ids.admin, () => q(`select * from private.app_setup`)), /permission denied/);
+await ok('admin creates a staff profile for a new auth user', () => as('authenticated', ids.admin, () =>
+  q(`insert into public.users (id, employee_code, name, role, must_change_password) values ($1,'N301','Nurse Two','Nurse',true) returning id`, [ids.outsider])), r => r.rows.length === 1);
+await denied('nurse cannot create a staff profile', async () => {
+  const { rows } = await q(`insert into neon_auth."user" (email) values ('z@x.local') returning id`);
+  return as('authenticated', ids.nurse, () => q(`insert into public.users (id, employee_code, name, role) values ($1,'Z999','Z','Admin')`, [rows[0].id]));
+}, /row-level security/);
 
 // --- every public table has RLS on ------------------------------------------------
 await ok('RLS enabled on every public table', () => q(

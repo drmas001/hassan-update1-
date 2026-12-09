@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
+import { db } from '../lib/db';
 import { getCurrentUser } from '../lib/auth';
 import { Stethoscope, User, Hash, Bed, FileText, ClipboardList } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -81,7 +81,7 @@ export function AdmitPatientForm() {
 
 
       // Check if bed is available
-      const { data: existingBed, error: bedError } = await supabase
+      const { data: existingBed, error: bedError } = await db
         .from('admission_episodes')
         .select('id')
         .eq('bed_number', formData.bed_number)
@@ -98,7 +98,7 @@ export function AdmitPatientForm() {
       }
 
       // Start a transaction
-      const { data: patient, error: patientError } = await supabase
+      const { data: patient, error: patientError } = await db
         .rpc('admit_patient', {
           p_mrn: formData.mrn,
           p_name: formData.name,

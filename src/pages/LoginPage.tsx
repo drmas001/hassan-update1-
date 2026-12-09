@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Activity, KeyRound } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import toast from 'react-hot-toast';
 
@@ -21,7 +20,6 @@ export function LoginPage() {
   const [employeeCode, setEmployeeCode] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [setupNeeded, setSetupNeeded] = useState(false);
 
   const from = (location.state as LocationState)?.from?.pathname || '/dashboard';
 
@@ -29,13 +27,6 @@ export function LoginPage() {
   useEffect(() => {
     if (user) navigate(from, { replace: true });
   }, [user, from, navigate]);
-
-  // On a brand-new installation, point the owner to the one-time setup page.
-  useEffect(() => {
-    supabase.rpc('setup_needed').then(({ data }) => {
-      if (data === true) setSetupNeeded(true);
-    });
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,16 +60,6 @@ export function LoginPage() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
-          {setupNeeded && (
-            <div className="mb-6 rounded-md bg-blue-50 p-4 text-sm text-blue-800">
-              This system has no accounts yet.{' '}
-              <Link to="/setup" className="font-medium underline">
-                Create the first administrator
-              </Link>
-              .
-            </div>
-          )}
-
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
               <label htmlFor="employee_code" className="block text-sm font-medium text-gray-700">
@@ -138,6 +119,11 @@ export function LoginPage() {
 
           <p className="mt-4 text-center text-xs text-gray-500">
             Forgot your password? Ask an administrator to reset it.
+            <br />
+            New installation?{' '}
+            <Link to="/setup" className="text-blue-600 hover:text-blue-500">
+              First-time setup
+            </Link>
           </p>
 
           <div className="mt-6">

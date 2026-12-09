@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { db } from '../lib/db';
 import { getCurrentUser } from '../lib/auth';
 import toast from 'react-hot-toast';
 
@@ -23,7 +23,7 @@ export function useNotifications() {
         if (!user) return;
 
 
-        const { data, error } = await supabase
+        const { data, error } = await db
           .from('notifications')
           .select('*')
           .eq('user_id', user.id)
@@ -31,7 +31,7 @@ export function useNotifications() {
           .limit(10);
 
         if (error) throw error;
-        setNotifications(data || []);
+        setNotifications((data || []) as Notification[]);
       } catch (error) {
         console.error('Error fetching notifications:', error);
         toast.error('Failed to load notifications');
@@ -47,7 +47,7 @@ export function useNotifications() {
     if (!user) return;
 
     
-    const channel = supabase
+    const channel = db
       .channel('notifications')
       .on(
         'postgres_changes',
@@ -68,7 +68,7 @@ export function useNotifications() {
                 toast.error(notification.message);
                 break;
               case 'warning':
-                toast.warning(notification.message);
+                toast(notification.message, { icon: '⚠️' });
                 break;
               default:
                 toast.success(notification.message);
@@ -79,13 +79,13 @@ export function useNotifications() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      db.removeChannel(channel);
     };
   }, []);
 
   const markAsRead = async (notificationId: string) => {
     try {
-      const { error } = await supabase
+      const { error } = await db
         .from('notifications')
         .update({ read: true })
         .eq('id', notificationId);

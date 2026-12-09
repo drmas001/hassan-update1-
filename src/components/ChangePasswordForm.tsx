@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { KeyRound } from 'lucide-react';
-import { supabase } from '../lib/supabase';
-import { useAuth, MIN_PASSWORD_LENGTH } from '../lib/auth';
+import { useAuth, changeOwnPassword, MIN_PASSWORD_LENGTH } from '../lib/auth';
 import toast from 'react-hot-toast';
 
 const inputClass =
@@ -13,6 +12,7 @@ interface ChangePasswordFormProps {
 
 export function ChangePasswordForm({ onDone }: ChangePasswordFormProps) {
   const { refreshUser } = useAuth();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,13 +30,9 @@ export function ChangePasswordForm({ onDone }: ChangePasswordFormProps) {
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
-
-      const { error: flagError } = await supabase.rpc('password_changed');
-      if (flagError) throw flagError;
-
+      await changeOwnPassword(currentPassword, password);
       await refreshUser();
+      setCurrentPassword('');
       setPassword('');
       setConfirm('');
       toast.success('Password updated');
@@ -50,6 +46,20 @@ export function ChangePasswordForm({ onDone }: ChangePasswordFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 max-w-sm">
+      <div>
+        <label htmlFor="current_password" className="block text-sm font-medium text-gray-700">
+          Current password
+        </label>
+        <input
+          id="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          className={inputClass}
+        />
+      </div>
       <div>
         <label htmlFor="new_password" className="block text-sm font-medium text-gray-700">
           New password (at least {MIN_PASSWORD_LENGTH} characters)

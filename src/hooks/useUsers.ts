@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
-import type { StaffUser } from '../lib/auth';
+import { db } from '../lib/db';
+import { deactivateStaff, type StaffUser } from '../lib/auth';
 import toast from 'react-hot-toast';
 
 export function useUsers() {
@@ -9,7 +9,7 @@ export function useUsers() {
 
   const fetchUsers = useCallback(async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('users')
         .select('*')
         .eq('is_active', true)
@@ -28,7 +28,7 @@ export function useUsers() {
   useEffect(() => {
     fetchUsers();
 
-    const channel = supabase
+    const channel = db
       .channel('users_channel')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, () => {
         fetchUsers();
@@ -36,7 +36,7 @@ export function useUsers() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      db.removeChannel(channel);
     };
   }, [fetchUsers]);
 
@@ -44,14 +44,7 @@ export function useUsers() {
   // the vitals, orders and notes they recorded.
   async function deleteUser(userId: string) {
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .update({ is_active: false })
-        .eq('id', userId)
-        .select('id');
-
-      if (error) throw error;
-      if (!data || data.length === 0) throw new Error('Not allowed');
+      await deactivateStaff(userId);
 
       setUsers(current => current.filter(user => user.id !== userId));
       toast.success('Employee deactivated');

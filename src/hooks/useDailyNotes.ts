@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { db } from '../lib/db';
 import toast from 'react-hot-toast';
 
 interface Note {
@@ -18,7 +18,7 @@ export function useDailyNotes(patientId: string) {
 
   const fetchNotes = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('progress_notes')
         .select(`
           *,

@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { db } from '../lib/db';
 import toast from 'react-hot-toast';
 import type { ReportData } from '../types/reports';
+import { withStatus } from '../lib/patientStatus';
 
 interface DateRange {
   startDate: Date;
@@ -48,42 +49,42 @@ export function useReports(dateRange: DateRange) {
           dischargesResponse
         ] = await Promise.all([
           // Patients data
-          supabase
+          db
             .from('patients')
             .select('*')
             .gte('admission_date', dateRange.startDate.toISOString())
             .lte('admission_date', dateRange.endDate.toISOString()),
 
           // Medications data
-          supabase
+          db
             .from('medications')
             .select('*')
             .gte('created_at', dateRange.startDate.toISOString())
             .lte('created_at', dateRange.endDate.toISOString()),
 
           // Lab results data
-          supabase
+          db
             .from('lab_results')
             .select('*')
             .gte('created_at', dateRange.startDate.toISOString())
             .lte('created_at', dateRange.endDate.toISOString()),
 
           // Procedures data
-          supabase
+          db
             .from('procedures')
             .select('*')
             .gte('created_at', dateRange.startDate.toISOString())
             .lte('created_at', dateRange.endDate.toISOString()),
 
           // Vitals data
-          supabase
+          db
             .from('vitals')
             .select('*')
             .gte('created_at', dateRange.startDate.toISOString())
             .lte('created_at', dateRange.endDate.toISOString()),
 
           // Discharges data
-          supabase
+          db
             .from('discharges')
             .select('*')
             .gte('discharge_date', dateRange.startDate.toISOString())
@@ -97,7 +98,7 @@ export function useReports(dateRange: DateRange) {
         if (vitalsResponse.error) throw vitalsResponse.error;
         if (dischargesResponse.error) throw dischargesResponse.error;
 
-        const patients = patientsResponse.data || [];
+        const patients = (patientsResponse.data || []).map(withStatus);
         const medications = medicationsResponse.data || [];
         const labResults = labResultsResponse.data || [];
         const procedures = proceduresResponse.data || [];

@@ -1,7 +1,7 @@
--- ICU Endorsement — clean baseline schema
--- Replaces the 26 earlier migrations. Designed for Supabase Auth:
---   * every staff member is an auth.users row + a public.users profile
---   * no table is reachable by the anon role
+-- ICU Endorsement — clean baseline schema (Neon Postgres + Neon Auth + Data API)
+-- Replaces the 26 earlier migrations.
+--   * every staff member is a neon_auth."user" row + a public.users profile
+--   * no table is reachable by the anonymous role
 --   * row level security decides by role (Doctor / Nurse / Admin)
 --   * every write to clinical data is recorded in public.audit_log
 
@@ -9,16 +9,28 @@
 -- 0. Private schema (not exposed through the Data API)
 -- ---------------------------------------------------------------------------
 create schema if not exists private;
-revoke all on schema private from public, anon;
-grant usage on schema private to authenticated, service_role;
+revoke all on schema private from public, anonymous;
+grant usage on schema private to authenticated;
+
+-- Id of the signed-in user, taken from the request's verified JWT.
+-- Wrapped so callers do not need direct access to the auth schema.
+create function private.uid()
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid()
+$$;
 
 -- ---------------------------------------------------------------------------
 -- 1. Tables
 -- ---------------------------------------------------------------------------
 
--- Staff profiles. The id is the Supabase Auth user id.
+-- Staff profiles. The id is the Neon Auth user id.
 create table public.users (
-  id                   uuid primary key references auth.users (id) on delete cascade,
+  id                   uuid primary key references neon_auth."user" (id) on delete cascade,
   employee_code        text not null check (employee_code ~ '^[A-Za-z0-9._-]{3,32}$'),
   name                 text not null check (length(btrim(name)) > 0),
   role                 text not null check (role in ('Doctor', 'Nurse', 'Admin')),
@@ -89,7 +101,7 @@ create table public.vitals (
   temperature       numeric(4, 1) check (temperature between 30 and 45),
   oxygen_saturation integer check (oxygen_saturation between 0 and 100),
   respiratory_rate  integer check (respiratory_rate between 0 and 100),
-  recorded_by       uuid not null default auth.uid() references public.users (id),
+  recorded_by       uuid not null default private.uid() references public.users (id),
   recorded_at       timestamptz not null default now(),
   notes             text,
   created_at        timestamptz not null default now()
@@ -108,7 +120,7 @@ create table public.medications (
   start_date    timestamptz not null default now(),
   end_date      timestamptz,
   status        text not null default 'Active' check (status in ('Active', 'Discontinued', 'Completed')),
-  prescribed_by uuid not null default auth.uid() references public.users (id),
+  prescribed_by uuid not null default private.uid() references public.users (id),
   notes         text,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
@@ -130,7 +142,7 @@ create table public.lab_results (
   status          text not null check (status in ('Normal', 'Abnormal', 'Critical')),
   previous_result text,
   delta           numeric,
-  ordered_by      uuid not null default auth.uid() references public.users (id),
+  ordered_by      uuid not null default private.uid() references public.users (id),
   resulted_at     timestamptz not null default now(),
   notes           text,
   created_at      timestamptz not null default now()
@@ -154,7 +166,7 @@ create table public.lab_reference_ranges (
 create table public.procedures (
   id            uuid primary key default gen_random_uuid(),
   patient_id    uuid not null references public.patients (id),
-  performer_id  uuid not null default auth.uid() references public.users (id),
+  performer_id  uuid not null default private.uid() references public.users (id),
   name          text not null,
   category      text not null,
   description   text not null,
@@ -178,7 +190,7 @@ create table public.daily_notes (
   objective  text not null,
   assessment text not null,
   plan       text not null,
-  created_by uuid not null default auth.uid() references public.users (id),
+  created_by uuid not null default private.uid() references public.users (id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -190,7 +202,7 @@ create table public.progress_notes (
   id         uuid primary key default gen_random_uuid(),
   patient_id uuid not null references public.patients (id),
   content    text not null check (length(btrim(content)) > 0),
-  created_by uuid not null default auth.uid() references public.users (id),
+  created_by uuid not null default private.uid() references public.users (id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -207,7 +219,7 @@ create table public.discharges (
   discharge_medications  text,
   follow_up_instructions text,
   discharge_condition    text not null check (discharge_condition in ('Improved', 'Died')),
-  discharged_by          uuid not null default auth.uid() references public.users (id),
+  discharged_by          uuid not null default private.uid() references public.users (id),
   created_at             timestamptz not null default now()
 );
 create index discharges_patient_discharge_date_idx on public.discharges (patient_id, discharge_date desc);
@@ -220,7 +232,7 @@ create table public.notifications (
   type       text not null check (type in ('status', 'lab', 'medication', 'discharge')),
   message    text not null,
   severity   text not null check (severity in ('info', 'warning', 'critical')),
-  user_id    uuid not null default auth.uid() references public.users (id) on delete cascade,
+  user_id    uuid not null default private.uid() references public.users (id) on delete cascade,
   patient_id uuid references public.patients (id) on delete cascade,
   read       boolean not null default false,
   created_at timestamptz not null default now()
@@ -265,7 +277,7 @@ set search_path = ''
 as $$
   select u.role
   from public.users u
-  where u.id = (select auth.uid())
+  where u.id = (select private.uid())
     and u.is_active
 $$;
 
@@ -312,13 +324,13 @@ as $$
 begin
   if tg_op = 'INSERT' then
     insert into public.audit_log (actor_id, table_name, row_id, action, new_data)
-    values ((select auth.uid()), tg_table_name, new.id, tg_op, to_jsonb(new));
+    values ((select private.uid()), tg_table_name, new.id, tg_op, to_jsonb(new));
   elsif tg_op = 'UPDATE' then
     insert into public.audit_log (actor_id, table_name, row_id, action, old_data, new_data)
-    values ((select auth.uid()), tg_table_name, new.id, tg_op, to_jsonb(old), to_jsonb(new));
+    values ((select private.uid()), tg_table_name, new.id, tg_op, to_jsonb(old), to_jsonb(new));
   else
     insert into public.audit_log (actor_id, table_name, row_id, action, old_data)
-    values ((select auth.uid()), tg_table_name, old.id, tg_op, to_jsonb(old));
+    values ((select private.uid()), tg_table_name, old.id, tg_op, to_jsonb(old));
   end if;
   return null;
 end;
@@ -471,7 +483,7 @@ set search_path = ''
 as $$
 declare
   v_role      text := (select private.user_role());
-  v_physician uuid := coalesce(p_attending_physician_id, (select auth.uid()));
+  v_physician uuid := coalesce(p_attending_physician_id, (select private.uid()));
   v_patient   public.patients;
   v_prev_id   uuid;
   v_readmit   boolean := false;
@@ -667,58 +679,66 @@ set search_path = ''
 as $$
   update public.users
   set must_change_password = false
-  where id = (select auth.uid());
+  where id = (select private.uid());
 $$;
 
--- First-run setup helpers, callable only with the service role (Edge Function).
-create function public.setup_is_open(p_code text)
-returns boolean
-language sql
-stable
+-- First-run setup: turns the signed-in caller into the first Admin.
+-- Works once, only while no staff exist, and only with the one-time setup code.
+create function public.bootstrap_admin(
+  p_setup_code text,
+  p_employee_code text,
+  p_name text
+)
+returns public.users
+language plpgsql
 security definer
 set search_path = ''
 as $$
-  select exists (
-    select 1
-    from private.app_setup s
-    where s.used_at is null
-      and s.expires_at > now()
-      and s.setup_code_hash = encode(sha256(convert_to(p_code, 'UTF8')), 'hex')
-  )
-  and not exists (select 1 from public.users);
-$$;
+declare
+  v_uid  uuid := (select private.uid());
+  v_user public.users;
+begin
+  if v_uid is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
 
-create function public.setup_complete()
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
+  -- Serialise concurrent attempts.
+  perform 1 from private.app_setup s for update;
+
+  if exists (select 1 from public.users)
+     or not exists (
+       select 1
+       from private.app_setup s
+       where s.used_at is null
+         and s.expires_at > now()
+         and s.setup_code_hash = encode(sha256(convert_to(p_setup_code, 'UTF8')), 'hex')
+     ) then
+    raise exception 'Setup code is not valid or setup is already complete' using errcode = '42501';
+  end if;
+
+  insert into public.users (id, employee_code, name, role)
+  values (v_uid, btrim(p_employee_code), btrim(p_name), 'Admin')
+  returning * into v_user;
+
+  -- Lets this account use the auth service's staff-management API.
+  update neon_auth."user" set role = 'admin' where id = v_uid;
+
   update private.app_setup set used_at = now() where used_at is null;
-$$;
-
--- True while no staff profile exists yet (lets the app show the setup page).
-create function public.setup_needed()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select not exists (select 1 from public.users);
+  return v_user;
+end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 5. Privileges — nothing for anon, least privilege for authenticated
+-- 5. Privileges — nothing for anonymous, least privilege for authenticated
 -- ---------------------------------------------------------------------------
-revoke all on all tables in schema public from public, anon, authenticated;
-revoke all on all functions in schema public from public, anon, authenticated;
-revoke all on all functions in schema private from public, anon, authenticated;
-revoke all on all tables in schema private from public, anon, authenticated;
+revoke all on all tables in schema public from public, anonymous, authenticated;
+revoke all on all functions in schema public from public, anonymous, authenticated;
+revoke all on all functions in schema private from public, anonymous, authenticated;
+revoke all on all tables in schema private from public, anonymous, authenticated;
 
 grant select on all tables in schema public to authenticated;
 grant insert on
-  public.patients, public.admission_episodes, public.vitals, public.medications,
+  public.users, public.patients, public.admission_episodes, public.vitals, public.medications,
   public.lab_results, public.procedures, public.daily_notes, public.progress_notes,
   public.discharges, public.notifications, public.lab_reference_ranges
   to authenticated;
@@ -728,14 +748,13 @@ grant update on
   public.notifications, public.lab_reference_ranges
   to authenticated;
 
-grant execute on function private.user_role() to authenticated, service_role;
-grant execute on function private.notify(uuid, uuid, text, text, text) to authenticated, service_role;
+grant execute on function private.uid() to authenticated;
+grant execute on function private.user_role() to authenticated;
+grant execute on function private.notify(uuid, uuid, text, text, text) to authenticated;
 grant execute on function public.admit_patient(text, text, integer, text, text, text, text, text, text, text, uuid) to authenticated;
 grant execute on function public.discharge_patient(uuid, timestamptz, text, text, text, text, text) to authenticated;
 grant execute on function public.password_changed() to authenticated;
-grant execute on function public.setup_needed() to anon, authenticated;
-grant execute on function public.setup_is_open(text) to service_role;
-grant execute on function public.setup_complete() to service_role;
+grant execute on function public.bootstrap_admin(text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 6. Row level security
@@ -755,11 +774,14 @@ alter table public.notifications        enable row level security;
 alter table public.audit_log            enable row level security;
 alter table private.app_setup           enable row level security;
 
--- users: staff can see the staff list; only Admins change it.
--- New profiles are created by the staff-admin Edge Function (service role).
+-- users: staff can see the staff list; only Admins add or change staff.
+-- (The very first Admin is created by public.bootstrap_admin.)
 create policy users_select_staff on public.users
   for select to authenticated
-  using ((select private.user_role()) is not null or id = (select auth.uid()));
+  using ((select private.user_role()) is not null or id = (select private.uid()));
+create policy users_insert_admin on public.users
+  for insert to authenticated
+  with check ((select private.user_role()) = 'Admin');
 create policy users_update_admin on public.users
   for update to authenticated
   using ((select private.user_role()) = 'Admin')
@@ -794,7 +816,7 @@ create policy vitals_select_staff on public.vitals
   using ((select private.user_role()) is not null);
 create policy vitals_insert_staff on public.vitals
   for insert to authenticated
-  with check ((select private.user_role()) is not null and recorded_by = (select auth.uid()));
+  with check ((select private.user_role()) is not null and recorded_by = (select private.uid()));
 
 -- medications: doctors prescribe and change status.
 create policy medications_select_staff on public.medications
@@ -802,7 +824,7 @@ create policy medications_select_staff on public.medications
   using ((select private.user_role()) is not null);
 create policy medications_insert_doctor on public.medications
   for insert to authenticated
-  with check ((select private.user_role()) in ('Doctor', 'Admin') and prescribed_by = (select auth.uid()));
+  with check ((select private.user_role()) in ('Doctor', 'Admin') and prescribed_by = (select private.uid()));
 create policy medications_update_doctor on public.medications
   for update to authenticated
   using ((select private.user_role()) in ('Doctor', 'Admin'))
@@ -814,7 +836,7 @@ create policy lab_results_select_staff on public.lab_results
   using ((select private.user_role()) is not null);
 create policy lab_results_insert_staff on public.lab_results
   for insert to authenticated
-  with check ((select private.user_role()) is not null and ordered_by = (select auth.uid()));
+  with check ((select private.user_role()) is not null and ordered_by = (select private.uid()));
 
 -- lab_reference_ranges: read by staff, maintained by Admins.
 create policy lab_reference_ranges_select_staff on public.lab_reference_ranges
@@ -834,11 +856,11 @@ create policy procedures_select_staff on public.procedures
   using ((select private.user_role()) is not null);
 create policy procedures_insert_doctor on public.procedures
   for insert to authenticated
-  with check ((select private.user_role()) in ('Doctor', 'Admin') and performer_id = (select auth.uid()));
+  with check ((select private.user_role()) in ('Doctor', 'Admin') and performer_id = (select private.uid()));
 create policy procedures_update_own on public.procedures
   for update to authenticated
-  using ((select private.user_role()) is not null and performer_id = (select auth.uid()))
-  with check (performer_id = (select auth.uid()));
+  using ((select private.user_role()) is not null and performer_id = (select private.uid()))
+  with check (performer_id = (select private.uid()));
 
 -- daily_notes / progress_notes: any staff member writes; only the author amends.
 create policy daily_notes_select_staff on public.daily_notes
@@ -846,22 +868,22 @@ create policy daily_notes_select_staff on public.daily_notes
   using ((select private.user_role()) is not null);
 create policy daily_notes_insert_staff on public.daily_notes
   for insert to authenticated
-  with check ((select private.user_role()) is not null and created_by = (select auth.uid()));
+  with check ((select private.user_role()) is not null and created_by = (select private.uid()));
 create policy daily_notes_update_own on public.daily_notes
   for update to authenticated
-  using ((select private.user_role()) is not null and created_by = (select auth.uid()))
-  with check (created_by = (select auth.uid()));
+  using ((select private.user_role()) is not null and created_by = (select private.uid()))
+  with check (created_by = (select private.uid()));
 
 create policy progress_notes_select_staff on public.progress_notes
   for select to authenticated
   using ((select private.user_role()) is not null);
 create policy progress_notes_insert_staff on public.progress_notes
   for insert to authenticated
-  with check ((select private.user_role()) is not null and created_by = (select auth.uid()));
+  with check ((select private.user_role()) is not null and created_by = (select private.uid()));
 create policy progress_notes_update_own on public.progress_notes
   for update to authenticated
-  using ((select private.user_role()) is not null and created_by = (select auth.uid()))
-  with check (created_by = (select auth.uid()));
+  using ((select private.user_role()) is not null and created_by = (select private.uid()))
+  with check (created_by = (select private.uid()));
 
 -- discharges: doctors only, under their own name. Immutable.
 create policy discharges_select_staff on public.discharges
@@ -869,19 +891,19 @@ create policy discharges_select_staff on public.discharges
   using ((select private.user_role()) is not null);
 create policy discharges_insert_doctor on public.discharges
   for insert to authenticated
-  with check ((select private.user_role()) in ('Doctor', 'Admin') and discharged_by = (select auth.uid()));
+  with check ((select private.user_role()) in ('Doctor', 'Admin') and discharged_by = (select private.uid()));
 
 -- notifications: strictly personal.
 create policy notifications_select_own on public.notifications
   for select to authenticated
-  using (user_id = (select auth.uid()) and (select private.user_role()) is not null);
+  using (user_id = (select private.uid()) and (select private.user_role()) is not null);
 create policy notifications_insert_own on public.notifications
   for insert to authenticated
-  with check (user_id = (select auth.uid()) and (select private.user_role()) is not null);
+  with check (user_id = (select private.uid()) and (select private.user_role()) is not null);
 create policy notifications_update_own on public.notifications
   for update to authenticated
-  using (user_id = (select auth.uid()) and (select private.user_role()) is not null)
-  with check (user_id = (select auth.uid()));
+  using (user_id = (select private.uid()) and (select private.user_role()) is not null)
+  with check (user_id = (select private.uid()));
 
 -- audit_log: Admins read; nobody writes directly.
 create policy audit_log_select_admin on public.audit_log
@@ -890,18 +912,10 @@ create policy audit_log_select_admin on public.audit_log
 
 -- Column-level limit on public.users: Admins may edit these columns only.
 revoke update on public.users from authenticated;
-grant update (name, role, is_active) on public.users to authenticated;
+grant update (name, role, is_active, must_change_password) on public.users to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 7. Realtime
--- ---------------------------------------------------------------------------
-alter publication supabase_realtime add table
-  public.patients, public.admission_episodes, public.vitals, public.medications,
-  public.lab_results, public.procedures, public.discharges, public.notifications,
-  public.users;
-
--- ---------------------------------------------------------------------------
--- 8. Reference data (values carried over from the original application)
+-- 7. Reference data (values carried over from the original application)
 -- ---------------------------------------------------------------------------
 insert into public.lab_reference_ranges (test_type, min_value, max_value, unit, description) values
   ('wbc',                   4.5,  11.0, '10³/µL', 'White Blood Cell Count'),

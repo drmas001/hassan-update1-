@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { db, refreshNow } from '../lib/db';
 import { getCurrentUser } from '../lib/auth';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -31,7 +31,7 @@ export function AddMedicationForm({ patientId, onClose }: AddMedicationFormProps
       }
 
 
-      const { error } = await supabase.from('medications').insert([
+      const { error } = await db.from('medications').insert([
         {
           patient_id: patientId,
           name: formData.name,
@@ -48,6 +48,7 @@ export function AddMedicationForm({ patientId, onClose }: AddMedicationFormProps
       if (error) throw error;
 
       toast.success('Medication added successfully');
+      refreshNow();
       onClose();
     } catch (error) {
       console.error('Error adding medication:', error);

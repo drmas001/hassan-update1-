@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import {
-  callStaffAdmin,
+  bootstrapFirstAdmin,
   useAuth,
   EMPLOYEE_CODE_PATTERN,
   MIN_PASSWORD_LENGTH,
@@ -49,10 +49,9 @@ export function SetupPage() {
 
     setLoading(true);
     try {
-      await callStaffAdmin({
-        action: 'bootstrap',
-        setup_code: formData.setup_code.trim(),
-        employee_code: formData.employee_code.trim(),
+      await bootstrapFirstAdmin({
+        setupCode: formData.setup_code.trim(),
+        employeeCode: formData.employee_code.trim(),
         name: formData.name.trim(),
         password: formData.password,
       });

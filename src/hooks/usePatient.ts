@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { db } from '../lib/db';
 import toast from 'react-hot-toast';
-import type { Database } from '../types/supabase';
+import { withStatus } from '../lib/patientStatus';
+import type { Patient as PatientRecord } from '../types/patient';
 
-type Patient = Database['public']['Tables']['patients']['Row'];
+type Patient = PatientRecord & { attending_physician?: { name: string; employee_code: string } | null };
 
 export function usePatient(patientId: string) {
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -18,7 +19,7 @@ export function usePatient(patientId: string) {
         setLoading(true);
         setError(null);
 
-        const { data, error: supabaseError } = await supabase
+        const { data, error: queryError } = await db
           .from('patients')
           .select(`
             *,
@@ -30,11 +31,11 @@ export function usePatient(patientId: string) {
           .eq('id', patientId)
           .single();
 
-        if (supabaseError) throw supabaseError;
+        if (queryError) throw queryError;
         if (!data) throw new Error('Patient not found');
 
         if (mounted) {
-          setPatient(data);
+          setPatient(withStatus(data) as Patient);
         }
       } catch (err) {
         console.error('Error fetching patient:', err);
@@ -53,7 +54,7 @@ export function usePatient(patientId: string) {
       fetchPatient();
 
       // Subscribe to real-time changes
-      const channel = supabase
+      const channel = db
         .channel(`patient_${patientId}`)
         .on(
           'postgres_changes',
@@ -67,7 +68,7 @@ export function usePatient(patientId: string) {
             if (!mounted) return;
 
             if (payload.eventType === 'UPDATE') {
-              const { data } = await supabase
+              const { data } = await db
                 .from('patients')
                 .select(`
                   *,
@@ -80,7 +81,7 @@ export function usePatient(patientId: string) {
                 .single();
 
               if (data) {
-                setPatient(data);
+                setPatient(withStatus(data) as Patient);
               }
             }
           }
@@ -89,7 +90,7 @@ export function usePatient(patientId: string) {
 
       return () => {
         mounted = false;
-        supabase.removeChannel(channel);
+        db.removeChannel(channel);
       };
     }
   }, [patientId]);

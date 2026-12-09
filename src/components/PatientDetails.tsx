@@ -25,6 +25,8 @@ import { useProcedures } from '../hooks/useProcedures';
 import { useDailyNotes } from '../hooks/useDailyNotes';
 import { usePatientStatus } from '../hooks/usePatientStatus';
 import { PatientStatusBadge } from './PatientStatusBadge';
+import { statusPillClass } from '../lib/patientStatus';
+import type { PatientCondition } from '../types/patient';
 import { DischargeForm } from './DischargeForm';
 import { LoadingSpinner } from './LoadingSpinner';
 import { VitalsChart } from './VitalsChart';
@@ -55,18 +57,18 @@ export function PatientDetails() {
   const { results: labResults, loading: labsLoading } = useLabResults(id || '');
   const { procedures, loading: proceduresLoading } = useProcedures(id || '');
   const { notes, loading: notesLoading, refreshNotes } = useDailyNotes(id || '');
-  const { updatePatientStatus, isUpdating } = usePatientStatus(id || '');
+  const { updatePatientCondition, isUpdating } = usePatientStatus(id || '');
 
   const handleDischargeComplete = () => {
     setShowDischargeForm(false);
     navigate('/dashboard');
   };
 
-  const handleStatusChange = async (newStatus: string) => {
+  const handleConditionChange = async (newCondition: PatientCondition) => {
     try {
-      await updatePatientStatus(newStatus);
+      await updatePatientCondition(newCondition);
     } catch (error) {
-      console.error('Error updating status:', error);
+      console.error('Error updating condition:', error);
     }
   };
 
@@ -84,7 +86,7 @@ export function PatientDetails() {
     );
   }
 
-  const isActiveAdmission = patient.status !== 'Discharged';
+  const isActiveAdmission = patient.discharge_status !== 'Discharged';
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -118,11 +120,15 @@ export function PatientDetails() {
             </div>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center space-y-2 sm:space-y-0 sm:space-x-4">
-            <PatientStatusBadge 
-              status={patient.status} 
-              onStatusChange={handleStatusChange}
-              isLoading={isUpdating}
-            />
+            {isActiveAdmission ? (
+              <PatientStatusBadge
+                condition={patient.condition}
+                onConditionChange={handleConditionChange}
+                isLoading={isUpdating}
+              />
+            ) : (
+              <span className={statusPillClass('Discharged')}>Discharged</span>
+            )}
             {isActiveAdmission && (
               <button
                 onClick={() => setShowDischargeForm(true)}

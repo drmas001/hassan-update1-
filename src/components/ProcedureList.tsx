@@ -1,6 +1,6 @@
 import React from 'react';
 import { Stethoscope, Clock, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
-import type { Database } from '../types/supabase';
+import type { Database } from '../types/database';
 
 type Procedure = Database['public']['Tables']['procedures']['Row'] & {
   performer?: {

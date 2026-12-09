@@ -3,33 +3,30 @@ import { useParams } from 'react-router-dom';
 import { FileText, AlertCircle } from 'lucide-react';
 import { useLabResults } from '../hooks/useLabResults';
 import { LoadingSpinner } from './LoadingSpinner';
-import type { Database } from '../types/supabase';
+import type { Database } from '../types/database';
 
 type LabResult = Database['public']['Tables']['lab_results']['Row'];
 
-export function LabResults() {
-  const { id: patientId } = useParams<{ id: string }>();
+interface LabResultsProps {
+  /** Results already loaded by the patient page. */
+  results?: LabResult[];
+}
 
-  if (!patientId) {
+export function LabResults({ results: providedResults }: LabResultsProps) {
+  const { id: patientId } = useParams<{ id: string }>();
+  const { results: loadedResults, loading } = useLabResults(providedResults ? '' : patientId || '');
+  const results = providedResults ?? loadedResults;
+
+  if (!providedResults && !patientId) {
     return (
       <div className="bg-yellow-50 p-4 rounded-lg">
-        <p className="text-yellow-700">No patient ID provided</p>
+        <p className="text-yellow-700">Open a patient to see their lab results.</p>
       </div>
     );
   }
 
-  const { results, loading, error } = useLabResults(patientId);
-
-  if (loading) {
+  if (!providedResults && loading) {
     return <LoadingSpinner />;
-  }
-
-  if (error) {
-    return (
-      <div className="bg-red-50 p-4 rounded-lg">
-        <p className="text-red-700">Error loading lab results: {error.message}</p>
-      </div>
-    );
   }
 
   if (!results || results.length === 0) {
@@ -48,7 +45,7 @@ export function LabResults() {
     return acc;
   }, {} as Record<string, LabResult[]>);
 
-  const getStatusColor = (status: LabResult['status']) => {
+  const getStatusColor = (status: string) => {
     switch (status) {
       case 'Normal':
         return 'bg-green-100 text-green-800';

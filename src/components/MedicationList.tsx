@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pill, Clock, AlertCircle } from 'lucide-react';
-import type { Database } from '../types/supabase';
+import type { Database } from '../types/database';
 
 type Medication = Database['public']['Tables']['medications']['Row'] & {
   prescriber?: {

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  callStaffAdmin,
+  createStaffAccount,
   EMPLOYEE_CODE_PATTERN,
   MIN_PASSWORD_LENGTH,
   type StaffRole,
@@ -41,11 +41,9 @@ export function CreateUserForm({ onClose, onCreated }: CreateUserFormProps) {
 
     setLoading(true);
     try {
-      // Accounts are created by the staff-admin Edge Function, which checks
-      // that the caller is an Admin before touching Supabase Auth.
-      await callStaffAdmin({
-        action: 'create_user',
-        employee_code: formData.employee_code.trim(),
+      // The auth service and the database both check that the caller is an Admin.
+      await createStaffAccount({
+        employeeCode: formData.employee_code.trim(),
         name: formData.name.trim(),
         role: formData.role,
         password: formData.password,

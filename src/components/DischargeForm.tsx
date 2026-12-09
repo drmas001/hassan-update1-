@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
+import { db, refreshNow } from '../lib/db';
 import { getCurrentUser } from '../lib/auth';
 import { FileText, ClipboardList, Calendar } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -62,68 +62,27 @@ export function DischargeForm({ patient, onDischarge }: DischargeFormProps) {
       }
 
 
-      // Start a transaction
-      const { data: discharge, error: dischargeError } = await supabase
-        .from('discharges')
-        .insert({
-          patient_id: patient.id,
-          discharge_date: new Date(formData.discharge_date).toISOString(),
-          discharge_diagnosis: formData.discharge_diagnosis.trim(),
-          discharge_summary: formData.discharge_summary.trim(),
-          discharge_medications: formData.discharge_medications.trim() || null,
-          follow_up_instructions: formData.follow_up_instructions.trim() || null,
-          discharge_condition: formData.discharge_condition,
-          discharged_by: user.id,
-          created_at: new Date().toISOString()
-        })
-        .select()
-        .single();
-
-      if (dischargeError) {
-        throw new Error(`Failed to create discharge record: ${dischargeError.message}`);
-      }
-
-      // Update patient status
-      const { error: patientError } = await supabase
-        .from('patients')
-        .update({
-          status: 'Discharged',
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', patient.id);
-
-      if (patientError) {
-        throw new Error(`Failed to update patient status: ${patientError.message}`);
-      }
-
-      // Update medications
-      const { error: medicationsError } = await supabase
-        .from('medications')
-        .update({
-          status: 'Completed',
-          end_date: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        })
-        .eq('patient_id', patient.id)
-        .eq('status', 'Active');
-
-      if (medicationsError) {
-        console.error('Warning: Failed to update medications:', medicationsError);
-      }
-
-      // Create notification
-      const { error: notificationError } = await supabase.rpc('create_system_notification', {
-        p_type: 'discharge',
-        p_message: `Patient ${patient.name} has been discharged`,
-        p_severity: formData.discharge_condition === 'Died' ? 'critical' : 'info',
-        p_user_id: user.id,
-        p_patient_id: patient.id
+      // One database call does everything atomically: discharge record, patient
+      // status, closing the admission episode and completing active medications.
+      const today = new Date().toISOString().split('T')[0];
+      const { error: dischargeError } = await db.rpc('discharge_patient', {
+        p_patient_id: patient.id,
+        p_discharge_date:
+          formData.discharge_date === today
+            ? new Date().toISOString()
+            : new Date(formData.discharge_date).toISOString(),
+        p_discharge_diagnosis: formData.discharge_diagnosis.trim(),
+        p_discharge_summary: formData.discharge_summary.trim(),
+        p_discharge_medications: formData.discharge_medications.trim() || null,
+        p_follow_up_instructions: formData.follow_up_instructions.trim() || null,
+        p_discharge_condition: formData.discharge_condition,
       });
 
-      if (notificationError) {
-        console.error('Warning: Failed to create notification:', notificationError);
+      if (dischargeError) {
+        throw new Error(`Failed to discharge patient: ${dischargeError.message}`);
       }
 
+      refreshNow();
       toast.success('Patient discharged successfully');
       onDischarge();
       navigate('/dashboard');

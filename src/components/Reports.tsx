@@ -28,7 +28,7 @@ export function Reports() {
     }
 
     try {
-      generatePDF(reportData, dateRange);
+      generatePDF(reportData);
       toast.success('Report exported successfully');
     } catch (error) {
       console.error('Error exporting report:', error);

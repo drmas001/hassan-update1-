@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { UserX, AlertCircle, KeyRound } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { callStaffAdmin, useAuth, MIN_PASSWORD_LENGTH, type StaffUser } from '../lib/auth';
+import { resetStaffPassword, useAuth, MIN_PASSWORD_LENGTH, type StaffUser } from '../lib/auth';
 
 type User = StaffUser;
 
@@ -28,7 +28,7 @@ export function UserList({ users, onDelete }: UserListProps) {
     }
     setResetting(true);
     try {
-      await callStaffAdmin({ action: 'reset_password', user_id: resetUser.id, password: newPassword });
+      await resetStaffPassword(resetUser.id, newPassword);
       toast.success(`Password reset for ${resetUser.name}`);
       setResetUser(null);
       setNewPassword('');

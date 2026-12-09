@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
-import { PatientStatusBadge } from './PatientStatusBadge';
+import { statusPillClass } from '../lib/patientStatus';
 import { LoadingSpinner } from './LoadingSpinner';
 import { usePatients } from '../hooks/usePatients';
 import { format } from 'date-fns';
@@ -59,7 +59,7 @@ export function PatientList() {
                   <h3 className="text-sm font-medium text-gray-900 truncate">
                     {patient.name}
                   </h3>
-                  <PatientStatusBadge status={patient.status} />
+                  <span className={statusPillClass(patient.status)}>{patient.status}</span>
                 </div>
                 <p className="mt-1 text-xs text-gray-500">MRN: {patient.mrn}</p>
                 <p className="mt-1 text-xs text-gray-500">
@@ -122,7 +122,7 @@ export function PatientList() {
                   {patient.diagnosis}
                 </td>
                 <td className="px-6 py-4">
-                  <PatientStatusBadge status={patient.status} />
+                  <span className={statusPillClass(patient.status)}>{patient.status}</span>
                 </td>
                 <td className="px-6 py-4 text-sm text-gray-500">
                   {format(new Date(patient.updated_at), 'MMM d, yyyy HH:mm')}

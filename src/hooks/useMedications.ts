@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { db, refreshNow } from '../lib/db';
 import { getCurrentUser } from '../lib/auth';
-import type { Database } from '../types/supabase';
+import type { Database } from '../types/database';
 import toast from 'react-hot-toast';
 
 type Medication = Database['public']['Tables']['medications']['Row'] & {
@@ -20,7 +20,7 @@ export function useMedications(patientId: string) {
     async function fetchMedications() {
       try {
         setLoading(true);
-        const { data, error } = await supabase
+        const { data, error } = await db
           .from('medications')
           .select(`
             *,
@@ -46,7 +46,7 @@ export function useMedications(patientId: string) {
     fetchMedications();
 
     // Subscribe to real-time changes
-    const channel = supabase
+    const channel = db
       .channel(`medications_${patientId}`)
       .on(
         'postgres_changes',
@@ -61,7 +61,7 @@ export function useMedications(patientId: string) {
 
           if (payload.eventType === 'INSERT') {
             // Fetch the complete medication record with prescriber details
-            const { data } = await supabase
+            const { data } = await db
               .from('medications')
               .select(`
                 *,
@@ -76,7 +76,7 @@ export function useMedications(patientId: string) {
             }
           } else if (payload.eventType === 'UPDATE') {
             // Fetch updated medication to get prescriber details
-            const { data } = await supabase
+            const { data } = await db
               .from('medications')
               .select(`
                 *,
@@ -107,22 +107,22 @@ export function useMedications(patientId: string) {
 
     return () => {
       mounted = false;
-      supabase.removeChannel(channel);
+      db.removeChannel(channel);
     };
   }, [patientId]);
 
   const updateMedicationStatus = async (medicationId: string, newStatus: Medication['status']) => {
     try {
-      const { error } = await supabase
+      const { error } = await db
         .from('medications')
         .update({
           status: newStatus,
           end_date: newStatus !== 'Active' ? new Date().toISOString() : null,
-          updated_at: new Date().toISOString(),
         })
         .eq('id', medicationId);
 
       if (error) throw error;
+      refreshNow();
 
       // Create notification
       const user = getCurrentUser();
@@ -130,7 +130,7 @@ export function useMedications(patientId: string) {
 
       const medication = medications.find(m => m.id === medicationId);
       if (medication) {
-        await supabase.from('notifications').insert([
+        await db.from('notifications').insert([
           {
             type: 'medication',
             message: `Medication ${medication.name} ${newStatus.toLowerCase()}`,
