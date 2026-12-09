@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { db, refreshNow } from '../lib/db';
+import { getCurrentUser } from '../lib/auth';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -24,15 +25,14 @@ export function AddVitalsForm({ patientId, onClose }: AddVitalsFormProps) {
     setLoading(true);
 
     try {
-      const userString = localStorage.getItem('user');
-      if (!userString) {
+      const user = getCurrentUser();
+      if (!user) {
         toast.error('Please log in again');
         return;
       }
 
-      const user = JSON.parse(userString);
 
-      const { error } = await supabase.from('vitals').insert([
+      const { error } = await db.from('vitals').insert([
         {
           patient_id: patientId,
           heart_rate: parseInt(formData.heart_rate),
@@ -48,6 +48,7 @@ export function AddVitalsForm({ patientId, onClose }: AddVitalsFormProps) {
       if (error) throw error;
 
       toast.success('Vitals recorded successfully');
+      refreshNow();
       onClose();
     } catch (error) {
       console.error('Error recording vitals:', error);

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { db, refreshNow } from '../lib/db';
+import { getCurrentUser } from '../lib/auth';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -24,15 +25,14 @@ export function AddProcedureForm({ patientId, onClose }: AddProcedureFormProps) 
     setLoading(true);
 
     try {
-      const userString = localStorage.getItem('user');
-      if (!userString) {
+      const user = getCurrentUser();
+      if (!user) {
         toast.error('Please log in again');
         return;
       }
 
-      const user = JSON.parse(userString);
 
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('procedures')
         .insert([
           {
@@ -55,6 +55,7 @@ export function AddProcedureForm({ patientId, onClose }: AddProcedureFormProps) 
       if (error) throw error;
 
       toast.success('Procedure recorded successfully');
+      refreshNow();
       onClose();
     } catch (error) {
       console.error('Error recording procedure:', error);

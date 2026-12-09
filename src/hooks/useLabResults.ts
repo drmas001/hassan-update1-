@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
-import type { Database } from '../types/supabase';
+import { db } from '../lib/db';
+import { getCurrentUser } from '../lib/auth';
+import type { Database } from '../types/database';
 import toast from 'react-hot-toast';
 
 type LabResult = Database['public']['Tables']['lab_results']['Row'];
@@ -15,7 +16,7 @@ export function useLabResults(patientId: string) {
     async function fetchLabResults() {
       try {
         setLoading(true);
-        const { data, error } = await supabase
+        const { data, error } = await db
           .from('lab_results')
           .select(`
             *,
@@ -41,7 +42,7 @@ export function useLabResults(patientId: string) {
     fetchLabResults();
 
     // Subscribe to real-time changes
-    const channel = supabase
+    const channel = db
       .channel(`lab_results_${patientId}`)
       .on(
         'postgres_changes',
@@ -56,7 +57,7 @@ export function useLabResults(patientId: string) {
 
           if (payload.eventType === 'INSERT') {
             // Fetch the complete lab result with orderer details
-            const { data } = await supabase
+            const { data } = await db
               .from('lab_results')
               .select(`
                 *,
@@ -69,12 +70,11 @@ export function useLabResults(patientId: string) {
               setResults(current => [data, ...current]);
               
               // Create notification
-              const userString = localStorage.getItem('user');
-              if (userString) {
-                const user = JSON.parse(userString);
+              const user = getCurrentUser();
+              if (user) {
                 const newResult = payload.new as LabResult;
                 
-                await supabase.from('notifications').insert([
+                await db.from('notifications').insert([
                   {
                     type: 'lab',
                     message: `New ${newResult.test_name} result: ${newResult.status}`,
@@ -98,7 +98,7 @@ export function useLabResults(patientId: string) {
 
     return () => {
       mounted = false;
-      supabase.removeChannel(channel);
+      db.removeChannel(channel);
     };
   }, [patientId]);
 

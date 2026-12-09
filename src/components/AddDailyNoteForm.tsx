@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { db, refreshNow } from '../lib/db';
+import { getCurrentUser } from '../lib/auth';
 import toast from 'react-hot-toast';
 
 interface AddDailyNoteFormProps {
@@ -24,15 +25,14 @@ export function AddDailyNoteForm({ patientId, onClose, onSuccess }: AddDailyNote
     setLoading(true);
 
     try {
-      const userString = localStorage.getItem('user');
-      if (!userString) {
+      const user = getCurrentUser();
+      if (!user) {
         toast.error('Please log in again');
         return;
       }
 
-      const user = JSON.parse(userString);
 
-      const { error } = await supabase.from('daily_notes').insert([
+      const { error } = await db.from('daily_notes').insert([
         {
           patient_id: patientId,
           note_date: formData.note_date,
@@ -49,6 +49,7 @@ export function AddDailyNoteForm({ patientId, onClose, onSuccess }: AddDailyNote
       if (error) throw error;
 
       toast.success('Progress note added successfully');
+      refreshNow();
       onSuccess();
     } catch (error) {
       console.error('Error adding progress note:', error);

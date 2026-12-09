@@ -118,7 +118,7 @@ export function generatePDF(data: ReportData) {
       const patientLabs = data.labResults.filter(lab => lab.patient_id === patient.id);
       if (patientLabs.length > 0) {
         doc.setFontSize(14);
-        doc.text('Laboratory Results', 20, doc.lastAutoTable.finalY + 20);
+        doc.text('Laboratory Results', 20, (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 20);
 
         const labData = patientLabs.map(lab => [
           lab.category,
@@ -130,7 +130,7 @@ export function generatePDF(data: ReportData) {
         ]);
 
         autoTable(doc, {
-          startY: doc.lastAutoTable.finalY + 25,
+          startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 25,
           head: [['Category', 'Test', 'Result', 'Unit', 'Status', 'Date']],
           body: labData,
           theme: 'grid',
@@ -149,7 +149,7 @@ export function generatePDF(data: ReportData) {
       const patientMeds = data.medications.filter(med => med.patient_id === patient.id);
       if (patientMeds.length > 0) {
         doc.setFontSize(14);
-        doc.text('Medications', 20, doc.lastAutoTable.finalY + 20);
+        doc.text('Medications', 20, (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 20);
 
         const medData = patientMeds.map(med => [
           med.name,
@@ -161,7 +161,7 @@ export function generatePDF(data: ReportData) {
         ]);
 
         autoTable(doc, {
-          startY: doc.lastAutoTable.finalY + 25,
+          startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 25,
           head: [['Medication', 'Dosage', 'Route', 'Frequency', 'Status', 'Start Date']],
           body: medData,
           theme: 'grid',
@@ -180,7 +180,7 @@ export function generatePDF(data: ReportData) {
       const patientProcs = data.procedures.filter(proc => proc.patient_id === patient.id);
       if (patientProcs.length > 0) {
         doc.setFontSize(14);
-        doc.text('Procedures', 20, doc.lastAutoTable.finalY + 20);
+        doc.text('Procedures', 20, (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 20);
 
         const procData = patientProcs.map(proc => [
           proc.name,
@@ -190,7 +190,7 @@ export function generatePDF(data: ReportData) {
         ]);
 
         autoTable(doc, {
-          startY: doc.lastAutoTable.finalY + 25,
+          startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 25,
           head: [['Procedure', 'Category', 'Outcome', 'Date']],
           body: procData,
           theme: 'grid',
@@ -210,7 +210,7 @@ export function generatePDF(data: ReportData) {
       doc.setFontSize(14);
       doc.text('Progress Notes', 20, 20);
 
-      patient.daily_notes.forEach((note, index) => {
+      patient.daily_notes.forEach((note: Record<string, string>, index: number) => {
         const noteData = [
           ['Date', format(new Date(note.note_date), dateFormat)],
           ['Subjective', note.subjective],
@@ -222,7 +222,7 @@ export function generatePDF(data: ReportData) {
         ];
 
         autoTable(doc, {
-          startY: index === 0 ? 30 : doc.lastAutoTable.finalY + 15,
+          startY: index === 0 ? 30 : (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 15,
           body: noteData,
           theme: 'grid',
           alternateRowStyles: {

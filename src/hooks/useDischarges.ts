@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
-import type { Database } from '../types/supabase';
+import { db } from '../lib/db';
+import type { Database } from '../types/database';
 import toast from 'react-hot-toast';
 
 type Discharge = Database['public']['Tables']['discharges']['Row'] & {
@@ -25,7 +25,7 @@ export function useDischarges(patientId?: string): UseDischarges {
         setLoading(true);
         setError(null);
 
-        const query = supabase
+        const query = db
           .from('discharges')
           .select(`
             *,
@@ -40,10 +40,10 @@ export function useDischarges(patientId?: string): UseDischarges {
           query.eq('patient_id', patientId);
         }
 
-        const { data, error: supabaseError } = await query;
+        const { data, error: queryError } = await query;
 
-        if (supabaseError) {
-          throw new Error(supabaseError.message);
+        if (queryError) {
+          throw new Error(queryError.message);
         }
 
         // Transform the data to include patient name and MRN directly in the discharge object
@@ -67,7 +67,7 @@ export function useDischarges(patientId?: string): UseDischarges {
     fetchDischarges();
 
     // Subscribe to real-time changes
-    const channel = supabase
+    const channel = db
       .channel('discharges_channel')
       .on(
         'postgres_changes',
@@ -80,7 +80,7 @@ export function useDischarges(patientId?: string): UseDischarges {
         async (payload) => {
           if (payload.eventType === 'INSERT') {
             // Fetch the complete discharge record with patient details
-            const { data } = await supabase
+            const { data } = await db
               .from('discharges')
               .select(`
                 *,
@@ -107,7 +107,7 @@ export function useDischarges(patientId?: string): UseDischarges {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      db.removeChannel(channel);
     };
   }, [patientId]);
 

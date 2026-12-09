@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
-import type { Database } from '../types/supabase';
+import { db } from '../lib/db';
+import type { Database } from '../types/database';
 import toast from 'react-hot-toast';
 
 type Vitals = Database['public']['Tables']['vitals']['Row'];
@@ -15,7 +15,7 @@ export function useVitals(patientId: string) {
     async function fetchVitals() {
       try {
         setLoading(true);
-        const { data, error } = await supabase
+        const { data, error } = await db
           .from('vitals')
           .select(`
             *,
@@ -41,7 +41,7 @@ export function useVitals(patientId: string) {
     fetchVitals();
     
     // Subscribe to real-time changes
-    const channel = supabase
+    const channel = db
       .channel(`vitals_${patientId}`)
       .on(
         'postgres_changes',
@@ -56,7 +56,7 @@ export function useVitals(patientId: string) {
 
           if (payload.eventType === 'INSERT') {
             // Fetch the complete vital record with recorder details
-            const { data } = await supabase
+            const { data } = await db
               .from('vitals')
               .select(`
                 *,
@@ -72,10 +72,10 @@ export function useVitals(patientId: string) {
               // Check for critical values
               const newVitals = payload.new as Vitals;
               if (
-                newVitals.heart_rate > 120 || 
-                newVitals.heart_rate < 60 ||
-                newVitals.oxygen_saturation < 90 ||
-                newVitals.temperature > 38.5
+                (newVitals.heart_rate ?? 80) > 120 ||
+                (newVitals.heart_rate ?? 80) < 60 ||
+                (newVitals.oxygen_saturation ?? 100) < 90 ||
+                (newVitals.temperature ?? 37) > 38.5
               ) {
                 toast.error('Critical vital signs detected!');
               }
@@ -87,7 +87,7 @@ export function useVitals(patientId: string) {
 
     return () => {
       mounted = false;
-      supabase.removeChannel(channel);
+      db.removeChannel(channel);
     };
   }, [patientId]);
 

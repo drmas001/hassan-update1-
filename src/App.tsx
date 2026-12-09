@@ -13,16 +13,20 @@ import { DischargeHistory } from './components/DischargeHistory';
 import { LabResults } from './components/LabResults';
 import { AdminPage } from './components/AdminPage';
 import { UserProfilePage } from './pages/UserProfilePage';
+import { SetupPage } from './pages/SetupPage';
+import { AuthProvider } from './lib/auth';
 import { Toaster } from 'react-hot-toast';
 
 function App() {
   return (
+    <AuthProvider>
     <Router>
       <Toaster position="top-right" />
       <Routes>
         {/* Public routes */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/setup" element={<SetupPage />} />
         
         {/* Protected routes */}
         <Route
@@ -128,6 +132,7 @@ function App() {
         <Route path="/welcome" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>
+    </AuthProvider>
   );
 }
 

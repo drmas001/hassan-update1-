@@ -1,18 +1,19 @@
 import { useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useAuth } from '../lib/auth';
 
 const TIMEOUT_DURATION = 15 * 60 * 1000; // 15 minutes in milliseconds
 
 export function useSessionTimeout() {
   const navigate = useNavigate();
+  const { user, signOut } = useAuth();
 
-  const logout = useCallback(() => {
-    localStorage.removeItem('user');
-    localStorage.removeItem('lastActivity');
+  const logout = useCallback(async () => {
+    await signOut();
     toast.error('Session expired. Please login again.');
     navigate('/login');
-  }, [navigate]);
+  }, [navigate, signOut]);
 
   const resetTimer = useCallback(() => {
     localStorage.setItem('lastActivity', Date.now().toString());
@@ -21,7 +22,6 @@ export function useSessionTimeout() {
   useEffect(() => {
     const checkTimeout = () => {
       const lastActivity = localStorage.getItem('lastActivity');
-      const user = localStorage.getItem('user');
 
       if (user && lastActivity) {
         const timeSinceLastActivity = Date.now() - parseInt(lastActivity);
@@ -49,5 +49,5 @@ export function useSessionTimeout() {
       });
       clearInterval(interval);
     };
-  }, [logout, resetTimer]);
+  }, [logout, resetTimer, user]);
 }

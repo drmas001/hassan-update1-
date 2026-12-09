@@ -1,19 +1,11 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { db } from '../lib/db';
 import toast from 'react-hot-toast';
 import { differenceInHours } from 'date-fns';
+import { withStatus } from '../lib/patientStatus';
+import type { Patient as PatientRecord } from '../types/patient';
 
-interface Patient {
-  id: string;
-  mrn: string;
-  name: string;
-  age: number;
-  diagnosis: string;
-  bed_number: string;
-  status: string;
-  admission_date: string;
-  updated_at: string;
-}
+type Patient = PatientRecord;
 
 interface UsePatients {
   patients: Patient[];
@@ -46,17 +38,17 @@ export function usePatients(): UsePatients {
         setLoading(true);
         setError(null);
 
-        const { data, error: supabaseError } = await supabase
+        const { data, error: queryError } = await db
           .from('patients')
           .select('*')
           .order('updated_at', { ascending: false });
 
-        if (supabaseError) {
-          throw new Error(supabaseError.message);
+        if (queryError) {
+          throw new Error(queryError.message);
         }
 
         // Filter patients based on status and time
-        const filteredPatients = (data || []).filter(shouldShowPatient);
+        const filteredPatients = (data || []).map(withStatus).filter(shouldShowPatient);
         setPatients(filteredPatients);
       } catch (err) {
         const error = err as Error;
@@ -71,17 +63,17 @@ export function usePatients(): UsePatients {
     fetchPatients();
 
     // Subscribe to real-time changes
-    const subscription = supabase
+    const subscription = db
       .channel('patients')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'patients' }, (payload) => {
         if (payload.eventType === 'INSERT') {
-          const newPatient = payload.new as Patient;
+          const newPatient = withStatus(payload.new as Patient);
           if (shouldShowPatient(newPatient)) {
             setPatients((current) => [newPatient, ...current]);
             toast.success('New patient admitted');
           }
         } else if (payload.eventType === 'UPDATE') {
-          const updatedPatient = payload.new as Patient;
+          const updatedPatient = withStatus(payload.new as Patient);
           setPatients((current) =>
             current
               .map((patient) =>
@@ -90,10 +82,8 @@ export function usePatients(): UsePatients {
               .filter(shouldShowPatient)
           );
           
-          if (updatedPatient.status === 'Discharged') {
+          if (updatedPatient.status === 'Discharged' && payload.old.discharge_status !== 'Discharged') {
             toast.success('Patient discharged');
-          } else {
-            toast.success('Patient information updated');
           }
         } else if (payload.eventType === 'DELETE') {
           setPatients((current) =>

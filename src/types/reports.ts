@@ -19,16 +19,19 @@ export interface ReportData {
     admission_date: string;
     status: string;
     bed_number: string;
+    daily_notes?: Array<Record<string, string>>;
   }>;
   labResults?: Array<{
+    patient_id?: string;
     test_name: string;
     result: string;
-    unit?: string;
+    unit?: string | null;
     status: string;
     resulted_at: string;
     category: string;
   }>;
   medications?: Array<{
+    patient_id?: string;
     name: string;
     dosage: string;
     route: string;
@@ -37,6 +40,7 @@ export interface ReportData {
     start_date: string;
   }>;
   procedures?: Array<{
+    patient_id?: string;
     name: string;
     category: string;
     outcome: string;

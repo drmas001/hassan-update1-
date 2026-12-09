@@ -1,6 +1,7 @@
 import React from 'react';
 import { useUser } from '../hooks/useUser';
-import { User, Mail, Calendar, Shield } from 'lucide-react';
+import { User, Mail, Shield } from 'lucide-react';
+import { ChangePasswordForm } from '../components/ChangePasswordForm';
 
 export function UserProfilePage() {
   const user = useUser();
@@ -43,16 +44,11 @@ export function UserProfilePage() {
                 {user.role === 'Doctor' ? 'Physician' : user.role}
               </dd>
             </div>
-            <div className="sm:col-span-1">
-              <dt className="text-sm font-medium text-gray-500 flex items-center">
-                <Calendar className="h-4 w-4 mr-2" />
-                Last Login
-              </dt>
-              <dd className="mt-1 text-sm text-gray-900">
-                {new Date().toLocaleDateString()}
-              </dd>
-            </div>
           </dl>
+        </div>
+        <div className="border-t border-gray-200 px-4 sm:px-6 py-4 sm:py-5">
+          <h4 className="text-sm font-medium text-gray-900 mb-3">Change password</h4>
+          <ChangePasswordForm />
         </div>
       </div>
     </div>

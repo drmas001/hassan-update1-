@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { db, refreshNow } from '../lib/db';
 import toast from 'react-hot-toast';
 import type { PatientCondition, DischargeStatus } from '../types/patient';
 
@@ -9,7 +9,7 @@ export function usePatientStatus(patientId: string) {
   const updatePatientCondition = async (newCondition: PatientCondition) => {
     setIsUpdating(true);
     try {
-      const { data: patient, error: patientError } = await supabase
+      const { data: patient, error: patientError } = await db
         .from('patients')
         .select('name, condition')
         .eq('id', patientId)
@@ -22,15 +22,15 @@ export function usePatientStatus(patientId: string) {
         return;
       }
 
-      const { error: updateError } = await supabase
+      const { error: updateError } = await db
         .from('patients')
         .update({
-          condition: newCondition,
-          updated_at: new Date().toISOString()
+          condition: newCondition
         })
         .eq('id', patientId);
 
       if (updateError) throw updateError;
+      refreshNow();
 
       toast.success(`Condition updated to ${newCondition}`);
     } catch (error) {
@@ -45,7 +45,7 @@ export function usePatientStatus(patientId: string) {
   const updateDischargeStatus = async (newStatus: DischargeStatus) => {
     setIsUpdating(true);
     try {
-      const { data: patient, error: patientError } = await supabase
+      const { data: patient, error: patientError } = await db
         .from('patients')
         .select('name, discharge_status')
         .eq('id', patientId)
@@ -58,7 +58,7 @@ export function usePatientStatus(patientId: string) {
         return;
       }
 
-      const { error: updateError } = await supabase
+      const { error: updateError } = await db
         .from('patients')
         .update({
           discharge_status: newStatus,
@@ -68,6 +68,7 @@ export function usePatientStatus(patientId: string) {
         .eq('id', patientId);
 
       if (updateError) throw updateError;
+      refreshNow();
 
       toast.success(`Discharge status updated to ${newStatus}`);
     } catch (error) {
