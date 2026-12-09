@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { format } from 'date-fns';
 import { FileText, Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import toast from 'react-hot-toast';
 
 interface Note {
@@ -30,8 +31,8 @@ export function DailyNotes({ patientId, notes, onNoteAdded }: DailyNotesProps) {
 
     setLoading(true);
     try {
-      const userString = localStorage.getItem('user');
-      if (!userString) {
+      const user = getCurrentUser();
+      if (!user) {
         toast.error('Please log in again');
         return;
       }
@@ -42,7 +43,7 @@ export function DailyNotes({ patientId, notes, onNoteAdded }: DailyNotesProps) {
           {
             patient_id: patientId,
             content: newNote.trim(),
-            created_by: JSON.parse(userString).id,
+            created_by: user.id,
           },
         ]);
 

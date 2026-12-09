@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -24,13 +25,12 @@ export function AddProcedureForm({ patientId, onClose }: AddProcedureFormProps) 
     setLoading(true);
 
     try {
-      const userString = localStorage.getItem('user');
-      if (!userString) {
+      const user = getCurrentUser();
+      if (!user) {
         toast.error('Please log in again');
         return;
       }
 
-      const user = JSON.parse(userString);
 
       const { data, error } = await supabase
         .from('procedures')

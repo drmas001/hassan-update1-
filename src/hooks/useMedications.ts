@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import type { Database } from '../types/supabase';
 import toast from 'react-hot-toast';
 
@@ -124,9 +125,8 @@ export function useMedications(patientId: string) {
       if (error) throw error;
 
       // Create notification
-      const userString = localStorage.getItem('user');
-      if (!userString) return;
-      const user = JSON.parse(userString);
+      const user = getCurrentUser();
+      if (!user) return;
 
       const medication = medications.find(m => m.id === medicationId);
       if (medication) {

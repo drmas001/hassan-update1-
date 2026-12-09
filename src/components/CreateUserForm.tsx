@@ -1,21 +1,25 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
-import type { Database } from '../types/supabase';
-
-type User = Database['public']['Tables']['users']['Insert'];
+import {
+  callStaffAdmin,
+  EMPLOYEE_CODE_PATTERN,
+  MIN_PASSWORD_LENGTH,
+  type StaffRole,
+} from '../lib/auth';
 
 interface CreateUserFormProps {
   onClose: () => void;
+  onCreated?: () => void;
 }
 
-export function CreateUserForm({ onClose }: CreateUserFormProps) {
+export function CreateUserForm({ onClose, onCreated }: CreateUserFormProps) {
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState<Omit<User, 'id' | 'created_at' | 'updated_at'>>({
+  const [formData, setFormData] = useState({
     employee_code: '',
     name: '',
-    role: 'Doctor',
+    role: 'Doctor' as StaffRole,
+    password: '',
   });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -25,32 +29,33 @@ export function CreateUserForm({ onClose }: CreateUserFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!EMPLOYEE_CODE_PATTERN.test(formData.employee_code.trim())) {
+      toast.error('Employee code must be 3-32 letters, digits, dots, dashes or underscores');
+      return;
+    }
+    if (formData.password.length < MIN_PASSWORD_LENGTH) {
+      toast.error(`Temporary password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+      return;
+    }
+
     setLoading(true);
-
     try {
-      // Check if employee code already exists
-      const { data: existingUser } = await supabase
-        .from('users')
-        .select('employee_code')
-        .eq('employee_code', formData.employee_code)
-        .single();
+      // Accounts are created by the staff-admin Edge Function, which checks
+      // that the caller is an Admin before touching Supabase Auth.
+      await callStaffAdmin({
+        action: 'create_user',
+        employee_code: formData.employee_code.trim(),
+        name: formData.name.trim(),
+        role: formData.role,
+        password: formData.password,
+      });
 
-      if (existingUser) {
-        toast.error('Employee code already exists');
-        return;
-      }
-
-      const { error } = await supabase
-        .from('users')
-        .insert([formData]);
-
-      if (error) throw error;
-
-      toast.success('Employee created successfully');
+      toast.success('Employee created. They will be asked to choose a new password.');
+      onCreated?.();
       onClose();
     } catch (error) {
-      console.error('Error creating employee:', error);
-      toast.error('Failed to create employee');
+      toast.error(error instanceof Error ? error.message : 'Failed to create employee');
     } finally {
       setLoading(false);
     }
@@ -112,6 +117,25 @@ export function CreateUserForm({ onClose }: CreateUserFormProps) {
             <option value="Nurse">Nurse</option>
             <option value="Admin">Admin</option>
           </select>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700">
+            Temporary Password
+          </label>
+          <input
+            type="password"
+            name="password"
+            required
+            minLength={MIN_PASSWORD_LENGTH}
+            autoComplete="new-password"
+            value={formData.password}
+            onChange={handleChange}
+            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+          />
+          <p className="mt-1 text-xs text-gray-500">
+            At least {MIN_PASSWORD_LENGTH} characters. The employee must change it at first sign-in.
+          </p>
         </div>
 
         <div className="flex justify-end space-x-3 pt-4">

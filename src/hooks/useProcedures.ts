@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import toast from 'react-hot-toast';
 import type { Database } from '../types/supabase';
 
@@ -73,9 +74,8 @@ export function useProcedures(patientId: string) {
               setProcedures(current => [data, ...current]);
 
               // Create notification
-              const userString = localStorage.getItem('user');
-              if (userString) {
-                const user = JSON.parse(userString);
+              const user = getCurrentUser();
+              if (user) {
                 const newProcedure = payload.new as Procedure;
                 
                 await supabase.from('notifications').insert([

@@ -7,7 +7,7 @@ import { LoadingSpinner } from './LoadingSpinner';
 
 export function AdminPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const { users, loading, deleteUser } = useUsers();
+  const { users, loading, deleteUser, refreshUsers } = useUsers();
 
   if (loading) return <LoadingSpinner />;
 
@@ -30,7 +30,7 @@ export function AdminPage() {
       {showCreateForm && (
         <div className="fixed inset-0 bg-gray-500 bg-opacity-75 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
-            <CreateUserForm onClose={() => setShowCreateForm(false)} />
+            <CreateUserForm onClose={() => setShowCreateForm(false)} onCreated={refreshUsers} />
           </div>
         </div>
       )}

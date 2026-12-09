@@ -2,13 +2,14 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAuth } from '../lib/auth';
 
 export function SignOutButton() {
   const navigate = useNavigate();
+  const { signOut } = useAuth();
 
-  const handleSignOut = () => {
-    localStorage.removeItem('user');
-    localStorage.removeItem('lastActivity');
+  const handleSignOut = async () => {
+    await signOut();
     toast.success('Signed out successfully');
     navigate('/login');
   };

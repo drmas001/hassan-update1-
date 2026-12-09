@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import toast from 'react-hot-toast';
 
 export interface Notification {
@@ -18,10 +19,9 @@ export function useNotifications() {
   useEffect(() => {
     const fetchNotifications = async () => {
       try {
-        const userString = localStorage.getItem('user');
-        if (!userString) return;
+        const user = getCurrentUser();
+        if (!user) return;
 
-        const user = JSON.parse(userString);
 
         const { data, error } = await supabase
           .from('notifications')
@@ -43,10 +43,9 @@ export function useNotifications() {
     fetchNotifications();
 
     // Subscribe to real-time notifications
-    const userString = localStorage.getItem('user');
-    if (!userString) return;
+    const user = getCurrentUser();
+    if (!user) return;
 
-    const user = JSON.parse(userString);
     
     const channel = supabase
       .channel('notifications')

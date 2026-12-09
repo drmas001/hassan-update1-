@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import toast from 'react-hot-toast';
 
 interface AddDailyNoteFormProps {
@@ -24,13 +25,12 @@ export function AddDailyNoteForm({ patientId, onClose, onSuccess }: AddDailyNote
     setLoading(true);
 
     try {
-      const userString = localStorage.getItem('user');
-      if (!userString) {
+      const user = getCurrentUser();
+      if (!user) {
         toast.error('Please log in again');
         return;
       }
 
-      const user = JSON.parse(userString);
 
       const { error } = await supabase.from('daily_notes').insert([
         {

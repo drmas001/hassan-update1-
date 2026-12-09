@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import type { Database } from '../types/supabase';
 import toast from 'react-hot-toast';
 
@@ -69,9 +70,8 @@ export function useLabResults(patientId: string) {
               setResults(current => [data, ...current]);
               
               // Create notification
-              const userString = localStorage.getItem('user');
-              if (userString) {
-                const user = JSON.parse(userString);
+              const user = getCurrentUser();
+              if (user) {
                 const newResult = payload.new as LabResult;
                 
                 await supabase.from('notifications').insert([

@@ -1,25 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useAuth } from '../lib/auth';
 
-interface User {
-  name: string;
-  role: string;
-  employee_code: string;
-}
-
+// Signed-in staff member (null while signed out or still loading).
 export function useUser() {
-  const [user, setUser] = useState<User | null>(null);
-
-  useEffect(() => {
-    const userString = localStorage.getItem('user');
-    if (userString) {
-      try {
-        const userData = JSON.parse(userString);
-        setUser(userData);
-      } catch (error) {
-        console.error('Error parsing user data:', error);
-      }
-    }
-  }, []);
-
-  return user;
+  return useAuth().user;
 }

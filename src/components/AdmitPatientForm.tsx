@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import { Stethoscope, User, Hash, Bed, FileText, ClipboardList } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -71,14 +72,13 @@ export function AdmitPatientForm() {
     setLoading(true);
 
     try {
-      const userString = localStorage.getItem('user');
-      if (!userString) {
+      const user = getCurrentUser();
+      if (!user) {
         toast.error('Please log in again');
         navigate('/login');
         return;
       }
 
-      const user = JSON.parse(userString);
 
       // Check if bed is available
       const { data: existingBed, error: bedError } = await supabase

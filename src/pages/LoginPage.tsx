@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Activity, KeyRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
 import toast from 'react-hot-toast';
 
 interface LocationState {
@@ -10,42 +11,44 @@ interface LocationState {
   };
 }
 
+const inputClass =
+  'appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm';
+
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, signIn } = useAuth();
   const [employeeCode, setEmployeeCode] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [setupNeeded, setSetupNeeded] = useState(false);
 
   const from = (location.state as LocationState)?.from?.pathname || '/dashboard';
+
+  // Already signed in: go straight to the app.
+  useEffect(() => {
+    if (user) navigate(from, { replace: true });
+  }, [user, from, navigate]);
+
+  // On a brand-new installation, point the owner to the one-time setup page.
+  useEffect(() => {
+    supabase.rpc('setup_needed').then(({ data }) => {
+      if (data === true) setSetupNeeded(true);
+    });
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      const { data: user, error } = await supabase
-        .from('users')
-        .select('*')
-        .eq('employee_code', employeeCode)
-        .single();
-
-      if (error) throw error;
-
-      if (!user) {
-        toast.error('Invalid employee code');
-        return;
-      }
-
-      // Store user session
-      localStorage.setItem('user', JSON.stringify(user));
-
-      // Redirect to the page they tried to visit or dashboard
-      navigate(from, { replace: true });
+      await signIn(employeeCode, password);
       toast.success('Login successful');
+      navigate(from, { replace: true });
     } catch (error) {
-      console.error('Login error:', error);
-      toast.error('Failed to log in');
+      toast.error(error instanceof Error ? error.message : 'Failed to log in');
     } finally {
+      setPassword('');
       setLoading(false);
     }
   };
@@ -60,18 +63,25 @@ export function LoginPage() {
           Sign in to ICU Manager
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
-          Enter your employee code to access the system
+          Enter your employee code and password to access the system
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
+          {setupNeeded && (
+            <div className="mb-6 rounded-md bg-blue-50 p-4 text-sm text-blue-800">
+              This system has no accounts yet.{' '}
+              <Link to="/setup" className="font-medium underline">
+                Create the first administrator
+              </Link>
+              .
+            </div>
+          )}
+
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
-              <label
-                htmlFor="employee_code"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <label htmlFor="employee_code" className="block text-sm font-medium text-gray-700">
                 Employee Code
               </label>
               <div className="mt-1">
@@ -79,11 +89,31 @@ export function LoginPage() {
                   id="employee_code"
                   name="employee_code"
                   type="text"
+                  autoComplete="username"
                   required
                   value={employeeCode}
                   onChange={(e) => setEmployeeCode(e.target.value)}
-                  className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  className={inputClass}
                   placeholder="Enter your employee code"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+                Password
+              </label>
+              <div className="mt-1">
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={inputClass}
+                  placeholder="Enter your password"
                 />
               </div>
             </div>
@@ -105,6 +135,10 @@ export function LoginPage() {
               </button>
             </div>
           </form>
+
+          <p className="mt-4 text-center text-xs text-gray-500">
+            Forgot your password? Ask an administrator to reset it.
+          </p>
 
           <div className="mt-6">
             <div className="relative">

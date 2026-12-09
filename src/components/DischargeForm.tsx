@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/auth';
 import { FileText, ClipboardList, Calendar } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Patient } from '../types/patient';
@@ -53,14 +54,13 @@ export function DischargeForm({ patient, onDischarge }: DischargeFormProps) {
     setLoading(true);
 
     try {
-      const userString = localStorage.getItem('user');
-      if (!userString) {
+      const user = getCurrentUser();
+      if (!user) {
         toast.error('Please log in again');
         navigate('/login');
         return;
       }
 
-      const user = JSON.parse(userString);
 
       // Start a transaction
       const { data: discharge, error: dischargeError } = await supabase
